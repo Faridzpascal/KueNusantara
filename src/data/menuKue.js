@@ -14,7 +14,14 @@ const RAW_MENU_KUE = [
   { id: 3, name: 'Jely', price: 2500, image: '/images/jely.jpg', style: 'manis' },
 
   // === Kategori Rp 3.000 / pcs (35 item) ===
-  { id: 4, name: 'Aneka Donat', price: 3000, image: '/images/aneka-donat.jpg', style: 'panggang' },
+  {
+    id: 4,
+    name: 'Aneka Donat',
+    price: 3000,
+    image: '/images/aneka-donat.jpg',
+    style: 'panggang',
+    variants: ['Donat Gula', 'Donat Dancow', 'Donat Sate Mesis', 'Donat Mesis', 'Donat Keju'],
+  },
   { id: 5, name: 'Pie Susu', price: 3000, image: '/images/pie-susu.jpg', style: 'panggang' },
   { id: 6, name: 'Pie Buah', price: 3000, image: '/images/pie-buah.jpg', style: 'panggang' },
   { id: 7, name: 'Pie Cokelat', price: 3000, image: '/images/pie-cokelat.jpg', style: 'panggang' },
@@ -34,7 +41,14 @@ const RAW_MENU_KUE = [
   { id: 21, name: 'Bolu Nangka', price: 3000, image: '/images/bolu-nangka.jpg', style: 'panggang' },
   { id: 22, name: 'Bolu Kukus', price: 3000, image: '/images/bolu-kukus.jpg', style: 'kukus' },
   { id: 23, name: 'Risol Sayur', price: 3000, image: '/images/risol-sayur.jpg', style: 'gurih' },
-  { id: 24, name: 'Pastel Sayur', price: 3000, image: '/images/pastel-sayur.jpg', style: 'gurih' },
+  {
+    id: 24,
+    name: 'Pastel (Sayur / Bihun)',
+    price: 3000,
+    image: '/images/pastel-sayur.jpg',
+    style: 'gurih',
+    variants: ['Pastel Sayur', 'Pastel Bihun'],
+  },
   { id: 25, name: 'Soslo', price: 3000, image: '/images/soslo.jpg', style: 'gurih' },
   { id: 26, name: 'Kroket', price: 3000, image: '/images/kroket.jpg', style: 'gurih' },
   { id: 27, name: 'Lontong', price: 3000, image: '/images/lontong.jpg', style: 'daun' },
@@ -77,4 +91,11 @@ const RAW_MENU_KUE = [
   { id: 54, name: 'Makaroni Sekutel', price: 6500, image: '/images/makaroni-sekutel.jpg', style: 'gurih' },
 ];
 
-export const MENU_KUE = Object.freeze(RAW_MENU_KUE.map((item) => Object.freeze(item)));
+export const MENU_KUE = Object.freeze(
+  RAW_MENU_KUE.map((item) =>
+    Object.freeze({
+      ...item,
+      variants: item.variants ? Object.freeze([...item.variants]) : undefined,
+    })
+  )
+);

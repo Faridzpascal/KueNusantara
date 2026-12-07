@@ -83,7 +83,29 @@ export function isValidDeliveryDate(dateStr, daysAhead = 90) {
 }
 
 /**
- * Sanitasi objek keranjang dari localStorage agar hanya berisi ID menu valid,
+ * Buat key keranjang unik berdasarkan ID menu dan varian (jika ada)
+ */
+export function getCartItemKey(id, variant) {
+  return variant ? `${id}::${variant}` : String(id);
+}
+
+/**
+ * Pecah key keranjang menjadi { id, variant }
+ */
+export function parseCartItemKey(rawKey) {
+  const str = String(rawKey || '');
+  const sepIdx = str.indexOf('::');
+  if (sepIdx === -1) {
+    return { id: Number(str), variant: '' };
+  }
+  return {
+    id: Number(str.slice(0, sepIdx)),
+    variant: str.slice(sepIdx + 2),
+  };
+}
+
+/**
+ * Sanitasi objek keranjang dari localStorage agar hanya berisi ID & varian menu valid,
  * jumlah bilangan bulat positif, serta mematuhi batas per item dan total keranjang.
  */
 export function sanitizeCartQuantities(rawCart, menuList, limits) {
@@ -91,16 +113,27 @@ export function sanitizeCartQuantities(rawCart, menuList, limits) {
     return {};
   }
 
-  const validIds = new Set(menuList.map((m) => m.id));
+  const menuById = new Map(menuList.map((m) => [m.id, m]));
   const maxPerItem = limits?.maxQtyPerItem ?? 200;
   const maxTotal = limits?.maxTotalItems ?? 1000;
 
   const cleaned = {};
   let runningTotal = 0;
 
-  for (const [rawId, rawQty] of Object.entries(rawCart)) {
-    const id = Number(rawId);
-    if (!Number.isInteger(id) || !validIds.has(id)) continue;
+  for (const [rawKey, rawQty] of Object.entries(rawCart)) {
+    const { id, variant } = parseCartItemKey(rawKey);
+    if (!Number.isInteger(id)) continue;
+
+    const menuItem = menuById.get(id);
+    if (!menuItem) continue;
+
+    let normalizedKey = String(id);
+    if (menuItem.variants && menuItem.variants.length > 0) {
+      if (!menuItem.variants.includes(variant)) continue;
+      normalizedKey = getCartItemKey(id, variant);
+    } else if (variant) {
+      continue;
+    }
 
     const qty = Math.floor(Number(rawQty));
     if (!Number.isFinite(qty) || qty <= 0) continue;
@@ -108,11 +141,48 @@ export function sanitizeCartQuantities(rawCart, menuList, limits) {
     const allowedForItem = Math.min(qty, maxPerItem, maxTotal - runningTotal);
     if (allowedForItem <= 0) break;
 
-    cleaned[id] = allowedForItem;
+    cleaned[normalizedKey] = allowedForItem;
     runningTotal += allowedForItem;
   }
 
   return cleaned;
+}
+
+/**
+ * Ubah map keranjang menjadi daftar item terurut sesuai menu & urutan varian
+ */
+export function expandCartItems(cartQuantities, menuList) {
+  const result = [];
+  for (const item of menuList) {
+    if (item.variants && item.variants.length > 0) {
+      for (const variant of item.variants) {
+        const cartKey = getCartItemKey(item.id, variant);
+        const qty = cartQuantities[cartKey] || 0;
+        if (qty > 0) {
+          result.push({
+            ...item,
+            cartKey,
+            variant,
+            displayName: variant,
+            qty,
+          });
+        }
+      }
+    } else {
+      const cartKey = getCartItemKey(item.id);
+      const qty = cartQuantities[cartKey] || 0;
+      if (qty > 0) {
+        result.push({
+          ...item,
+          cartKey,
+          variant: '',
+          displayName: item.name,
+          qty,
+        });
+      }
+    }
+  }
+  return result;
 }
 
 /**
@@ -150,8 +220,9 @@ export function buildWhatsAppOrderText({
     const subtotal = price * qty;
     totalQty += qty;
     totalPrice += subtotal;
+    const itemName = item.displayName || item.name;
     lines.push(
-      `${idx + 1}. ${item.name} (${qty} pcs × ${formatRupiah(price)}) = *${formatRupiah(subtotal)}*`
+      `${idx + 1}. ${itemName} (${qty} pcs × ${formatRupiah(price)}) = *${formatRupiah(subtotal)}*`
     );
   });
 

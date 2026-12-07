@@ -2,7 +2,12 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Search, X, ShoppingBag, Sparkles, Camera, ShieldCheck } from 'lucide-react';
 import { STORE_CONFIG, PRICE_CATEGORIES, SECURITY_LIMITS } from './config/storeConfig';
 import { MENU_KUE } from './data/menuKue';
-import { formatRupiah, sanitizeCartQuantities } from './utils/formatters';
+import {
+  formatRupiah,
+  sanitizeCartQuantities,
+  expandCartItems,
+  getCartItemKey,
+} from './utils/formatters';
 import { BrandWordmark, KawungBorderLine, KawungMotifMark } from './components/KawungOrnament';
 import ProductCard from './components/ProductCard';
 import CartBar from './components/CartBar';
@@ -67,22 +72,23 @@ export default function App() {
     return counts;
   }, []);
 
-  // Filter menu berdasarkan pencarian & kategori harga
+  // Filter menu berdasarkan pencarian (termasuk nama varian) & kategori harga
   const filteredMenu = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return MENU_KUE.filter((item) => {
       const matchPrice = selectedPrice === 'all' || item.price === selectedPrice;
-      const matchQuery = !q || item.name.toLowerCase().includes(q);
+      const matchName = item.name.toLowerCase().includes(q);
+      const matchVariant =
+        Array.isArray(item.variants) &&
+        item.variants.some((v) => v.toLowerCase().includes(q));
+      const matchQuery = !q || matchName || matchVariant;
       return matchPrice && matchQuery;
     });
   }, [searchQuery, selectedPrice]);
 
   // Item keranjang beserta detail & ringkasan total (harga selalu diambil dari MENU_KUE)
   const cartItems = useMemo(() => {
-    return MENU_KUE.filter((item) => (cartQuantities[item.id] || 0) > 0).map((item) => ({
-      ...item,
-      qty: cartQuantities[item.id],
-    }));
+    return expandCartItems(cartQuantities, MENU_KUE);
   }, [cartQuantities]);
 
   const { totalItems, totalPrice } = useMemo(() => {
@@ -97,13 +103,21 @@ export default function App() {
   }, [cartItems]);
 
   // Handler keranjang dengan batasan jumlah per item & total keranjang
-  const handleAddItem = (item) => {
+  const handleAddItem = (item, variant = '') => {
+    const validVariant =
+      Array.isArray(item.variants) && item.variants.length > 0
+        ? item.variants.includes(variant)
+          ? variant
+          : item.variants[0]
+        : '';
+    const cartKey = getCartItemKey(item.id, validVariant);
+
     setCartQuantities((prev) => {
-      const currentQty = prev[item.id] || 0;
+      const currentQty = prev[cartKey] || 0;
       const currentTotal = Object.values(prev).reduce((sum, n) => sum + n, 0);
 
       if (currentQty >= SECURITY_LIMITS.maxQtyPerItem) {
-        setLimitNotice(`Maksimal ${SECURITY_LIMITS.maxQtyPerItem} pcs per jenis kue.`);
+        setLimitNotice(`Maksimal ${SECURITY_LIMITS.maxQtyPerItem} pcs per varian/jenis kue.`);
         return prev;
       }
       if (currentTotal >= SECURITY_LIMITS.maxTotalItems) {
@@ -113,27 +127,29 @@ export default function App() {
 
       return {
         ...prev,
-        [item.id]: currentQty + 1,
+        [cartKey]: currentQty + 1,
       };
     });
   };
 
-  const handleDecrementItem = (id) => {
+  const handleDecrementItem = (cartKey) => {
+    const key = String(cartKey);
     setCartQuantities((prev) => {
-      const current = prev[id] || 0;
+      const current = prev[key] || 0;
       if (current <= 1) {
         const next = { ...prev };
-        delete next[id];
+        delete next[key];
         return next;
       }
-      return { ...prev, [id]: current - 1 };
+      return { ...prev, [key]: current - 1 };
     });
   };
 
-  const handleRemoveItem = (id) => {
+  const handleRemoveItem = (cartKey) => {
+    const key = String(cartKey);
     setCartQuantities((prev) => {
       const next = { ...prev };
-      delete next[id];
+      delete next[key];
       return next;
     });
   };
@@ -352,23 +368,19 @@ export default function App() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-              {filteredMenu.map((item) => {
-                const qty = cartQuantities[item.id] || 0;
-                const canAddMore =
-                  qty < SECURITY_LIMITS.maxQtyPerItem &&
-                  totalItems < SECURITY_LIMITS.maxTotalItems;
-                return (
-                  <ProductCard
-                    key={item.id}
-                    item={item}
-                    qty={qty}
-                    customPhoto={canUseLocalPhotoManager ? customPhotos[item.id] : undefined}
-                    canAddMore={canAddMore}
-                    onAdd={handleAddItem}
-                    onDecrement={handleDecrementItem}
-                  />
-                );
-              })}
+              {filteredMenu.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  item={item}
+                  cartQuantities={cartQuantities}
+                  customPhoto={canUseLocalPhotoManager ? customPhotos[item.id] : undefined}
+                  maxQtyPerItem={SECURITY_LIMITS.maxQtyPerItem}
+                  totalCartItems={totalItems}
+                  maxTotalItems={SECURITY_LIMITS.maxTotalItems}
+                  onAdd={handleAddItem}
+                  onDecrement={handleDecrementItem}
+                />
+              ))}
             </div>
           )}
         </section>

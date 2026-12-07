@@ -250,14 +250,15 @@ export default function CartDrawer({
                   const canAddItem =
                     item.qty < SECURITY_LIMITS.maxQtyPerItem &&
                     totalItems < SECURITY_LIMITS.maxTotalItems;
+                  const displayName = item.displayName || item.name;
                   return (
                     <div
-                      key={item.id}
+                      key={item.cartKey || item.id}
                       className="flex items-center justify-between gap-3 rounded-xl border border-[#E6DDD0] bg-white p-3"
                     >
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-semibold text-[#3E2723] truncate">
-                          {item.name}
+                          {displayName}
                         </h3>
                         <p className="text-xs text-[#3E2723]/70">
                           {formatRupiah(item.price)} × {item.qty} ={' '}
@@ -270,8 +271,8 @@ export default function CartDrawer({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onDecrement(item.id)}
-                          aria-label={`Kurangi ${item.name}`}
+                          onClick={() => onDecrement(item.cartKey || String(item.id))}
+                          aria-label={`Kurangi ${displayName}`}
                           className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6DDD0] bg-[#FAF6F0] text-[#3E2723] hover:bg-[#E9C46A]/30 cursor-pointer"
                         >
                           <Minus className="h-3.5 w-3.5" />
@@ -282,16 +283,16 @@ export default function CartDrawer({
                         <button
                           type="button"
                           disabled={!canAddItem}
-                          onClick={() => onAdd(item)}
-                          aria-label={`Tambah ${item.name}`}
+                          onClick={() => onAdd(item, item.variant)}
+                          aria-label={`Tambah ${displayName}`}
                           className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B4332] text-white hover:bg-[#2D6A4F] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
-                          onClick={() => onRemove(item.id)}
-                          aria-label={`Hapus ${item.name}`}
+                          onClick={() => onRemove(item.cartKey || String(item.id))}
+                          aria-label={`Hapus ${displayName}`}
                           className="ml-1 flex h-7 w-7 items-center justify-center rounded-lg text-[#3E2723]/50 hover:bg-red-50 hover:text-red-700 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
