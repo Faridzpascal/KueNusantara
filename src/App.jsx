@@ -12,6 +12,7 @@ import { BrandWordmark, KawungBorderLine, KawungMotifMark } from './components/K
 import ProductCard from './components/ProductCard';
 import CartBar from './components/CartBar';
 import CartDrawer from './components/CartDrawer';
+import VariantModal from './components/VariantModal';
 import PhotoManagerModal from './components/PhotoManagerModal';
 
 const CART_STORAGE_KEY = 'kue_nusantara_cart_v1';
@@ -21,6 +22,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPrice, setSelectedPrice] = useState('all');
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [activeVariantItem, setActiveVariantItem] = useState(null);
   const [isPhotoManagerOpen, setIsPhotoManagerOpen] = useState(false);
   const [limitNotice, setLimitNotice] = useState('');
 
@@ -379,6 +381,7 @@ export default function App() {
                   maxTotalItems={SECURITY_LIMITS.maxTotalItems}
                   onAdd={handleAddItem}
                   onDecrement={handleDecrementItem}
+                  onOpenVariants={setActiveVariantItem}
                 />
               ))}
             </div>
@@ -445,6 +448,23 @@ export default function App() {
         onDecrement={handleDecrementItem}
         onRemove={handleRemoveItem}
         onClearCart={handleClearCart}
+      />
+
+      {/* Modal Pilih Varian untuk Pastel & Aneka Donat */}
+      <VariantModal
+        item={activeVariantItem}
+        customPhoto={
+          activeVariantItem && canUseLocalPhotoManager
+            ? customPhotos[activeVariantItem.id]
+            : undefined
+        }
+        cartQuantities={cartQuantities}
+        maxQtyPerItem={SECURITY_LIMITS.maxQtyPerItem}
+        totalCartItems={totalItems}
+        maxTotalItems={SECURITY_LIMITS.maxTotalItems}
+        onAdd={handleAddItem}
+        onDecrement={handleDecrementItem}
+        onClose={() => setActiveVariantItem(null)}
       />
 
       {/* Modal Kelola Foto hanya aktif di development lokal */}

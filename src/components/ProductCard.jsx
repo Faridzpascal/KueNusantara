@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Minus } from 'lucide-react';
+import React from 'react';
+import { Plus, Minus, SlidersHorizontal } from 'lucide-react';
 import KueImage from './KueImage';
 import { formatRupiah, getCartItemKey } from '../utils/formatters';
 
@@ -12,24 +12,26 @@ export default function ProductCard({
   maxTotalItems = 1000,
   onAdd,
   onDecrement,
+  onOpenVariants,
 }) {
   const hasVariants = Array.isArray(item.variants) && item.variants.length > 0;
-  const [selectedVariant, setSelectedVariant] = useState(
-    hasVariants ? item.variants[0] : ''
-  );
+  const singleKey = getCartItemKey(item.id);
+  const singleQty = cartQuantities[singleKey] || 0;
 
-  const activeVariant = hasVariants ? selectedVariant : '';
-  const activeKey = getCartItemKey(item.id, activeVariant);
-  const activeQty = cartQuantities[activeKey] || 0;
+  const selectedVariants = hasVariants
+    ? item.variants
+        .map((variant) => ({
+          variant,
+          qty: cartQuantities[getCartItemKey(item.id, variant)] || 0,
+        }))
+        .filter((v) => v.qty > 0)
+    : [];
 
   const totalForCard = hasVariants
-    ? item.variants.reduce(
-        (sum, variant) => sum + (cartQuantities[getCartItemKey(item.id, variant)] || 0),
-        0
-      )
-    : activeQty;
+    ? selectedVariants.reduce((sum, v) => sum + v.qty, 0)
+    : singleQty;
 
-  const canAddMore = activeQty < maxQtyPerItem && totalCartItems < maxTotalItems;
+  const canAddSingle = singleQty < maxQtyPerItem && totalCartItems < maxTotalItems;
 
   return (
     <article
@@ -71,84 +73,73 @@ export default function ProductCard({
             {item.name}
           </h3>
 
-          {/* Pilihan Varian (untuk Pastel & Aneka Donat) */}
+          {/* Info singkat 1 baris untuk menu yang punya varian */}
           {hasVariants && (
-            <div className="mt-2">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#3E2723]/60">
-                Pilih Varian:
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {item.variants.map((variant) => {
-                  const vKey = getCartItemKey(item.id, variant);
-                  const vQty = cartQuantities[vKey] || 0;
-                  const isActive = activeVariant === variant;
-                  return (
-                    <button
-                      key={variant}
-                      type="button"
-                      onClick={() => setSelectedVariant(variant)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#1B4332] text-white shadow-xs'
-                          : 'bg-[#FAF6F0] text-[#3E2723] border border-[#E6DDD0] hover:border-[#C9A227]'
-                      }`}
-                    >
-                      <span>{variant}</span>
-                      {vQty > 0 && (
-                        <span
-                          className={`rounded-full px-1 text-[10px] font-bold ${
-                            isActive
-                              ? 'bg-[#E9C46A] text-[#3E2723]'
-                              : 'bg-[#1B4332] text-[#E9C46A]'
-                          }`}
-                        >
-                          {vQty}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <p className="mt-0.5 text-[11px] font-medium text-[#1B4332]/85 truncate">
+              {selectedVariants.length > 0
+                ? selectedVariants.map((v) => `${v.variant} (${v.qty})`).join(', ')
+                : `${item.variants.length} pilihan varian`}
+            </p>
           )}
         </div>
 
-        {/* Tombol + Tambah atau Pengatur Jumlah - / + */}
+        {/* Tombol Aksi */}
         <div className="mt-3">
-          {activeQty === 0 ? (
+          {hasVariants ? (
             <button
               type="button"
-              disabled={!canAddMore}
-              onClick={() => onAdd(item, activeVariant)}
-              aria-label={`Tambah ${activeVariant || item.name} ke keranjang`}
+              onClick={() => onOpenVariants(item)}
+              aria-label={`Pilih varian ${item.name}`}
+              className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors active:scale-[0.98] cursor-pointer ${
+                totalForCard > 0
+                  ? 'border border-[#1B4332] bg-[#FAF6F0] text-[#1B4332] hover:bg-[#E9C46A]/25'
+                  : 'bg-[#1B4332] text-white hover:bg-[#2D6A4F]'
+              }`}
+            >
+              {totalForCard > 0 ? (
+                <>
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#1B4332]" />
+                  <span>Ubah Varian ({totalForCard})</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 text-[#E9C46A]" strokeWidth={2.5} />
+                  <span>Pilih Varian</span>
+                </>
+              )}
+            </button>
+          ) : singleQty === 0 ? (
+            <button
+              type="button"
+              disabled={!canAddSingle}
+              onClick={() => onAdd(item)}
+              aria-label={`Tambah ${item.name} ke keranjang`}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#2D6A4F] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               <Plus className="h-4 w-4 text-[#E9C46A]" strokeWidth={2.5} />
-              <span className="truncate">
-                {hasVariants ? `Tambah ${activeVariant}` : 'Tambah'}
-              </span>
+              <span>Tambah</span>
             </button>
           ) : (
             <div className="flex items-center justify-between rounded-xl border border-[#1B4332]/25 bg-[#FAF6F0] p-1">
               <button
                 type="button"
-                onClick={() => onDecrement(activeKey)}
-                aria-label={`Kurangi jumlah ${activeVariant || item.name}`}
+                onClick={() => onDecrement(singleKey)}
+                aria-label={`Kurangi jumlah ${item.name}`}
                 className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-white text-[#3E2723] border border-[#E6DDD0] transition-colors hover:bg-[#E9C46A]/25 active:scale-95 cursor-pointer"
               >
                 <Minus className="h-4 w-4" strokeWidth={2.5} />
               </button>
 
               <span className="text-sm font-bold text-[#1B4332] tabular-nums px-2">
-                {activeQty}
+                {singleQty}
               </span>
 
               <button
                 type="button"
-                disabled={!canAddMore}
-                onClick={() => onAdd(item, activeVariant)}
-                title={canAddMore ? `Tambah lagi ${activeVariant || item.name}` : 'Batas maksimal pesanan tercapai'}
-                aria-label={`Tambah lagi ${activeVariant || item.name}`}
+                disabled={!canAddSingle}
+                onClick={() => onAdd(item)}
+                title={canAddSingle ? `Tambah lagi ${item.name}` : 'Batas maksimal pesanan tercapai'}
+                aria-label={`Tambah lagi ${item.name}`}
                 className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-[#1B4332] text-white transition-colors hover:bg-[#2D6A4F] active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
               >
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
