@@ -6,7 +6,7 @@ export const STORE_CONFIG = {
   brandName: 'Kue Nusantara',
   tagline: 'Aneka Jajanan Pasar & Kue Tradisional Pilihan, Segar Setiap Hari',
   // Gunakan format internasional tanpa tanda '+' atau spasi (contoh: 6281234567890)
-  whatsappNumber: '6281234567890',
+  whatsappNumber: '6287885728112',
   currency: 'Rp',
   footerNote: 'Dibuat dengan resep tradisional pilihan, segar setiap pagi.',
 };
