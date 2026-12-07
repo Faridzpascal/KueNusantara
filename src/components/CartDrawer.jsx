@@ -11,14 +11,19 @@ import {
   ShoppingBag,
   Copy,
   Check,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   formatRupiah,
   getTodayDateInput,
+  getMaxDateInput,
+  isValidBuyerName,
+  isValidDeliveryDate,
+  sanitizeTextInput,
   buildWhatsAppOrderText,
   buildWhatsAppOrderUrl,
 } from '../utils/formatters';
-import { STORE_CONFIG } from '../config/storeConfig';
+import { STORE_CONFIG, SECURITY_LIMITS } from '../config/storeConfig';
 
 export default function CartDrawer({
   isOpen,
@@ -36,6 +41,11 @@ export default function CartDrawer({
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  const minDate = getTodayDateInput();
+  const maxDate = getMaxDateInput(SECURITY_LIMITS.maxOrderDaysAhead);
 
   useEffect(() => {
     if (isOpen) {
@@ -43,6 +53,26 @@ export default function CartDrawer({
       setCopied(false);
     }
   }, [isOpen]);
+
+  // Countdown cooldown anti-spam antar klik WhatsApp
+  useEffect(() => {
+    if (!cooldownUntil) {
+      setCooldownSeconds(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setCooldownUntil(0);
+        setCooldownSeconds(0);
+      } else {
+        setCooldownSeconds(remaining);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [cooldownUntil]);
 
   // Tutup drawer dengan tombol Escape
   useEffect(() => {
@@ -57,16 +87,28 @@ export default function CartDrawer({
   if (!isOpen) return null;
 
   const validateForm = () => {
-    if (cartItems.length === 0) {
+    if (cartItems.length === 0 || totalItems <= 0) {
       setErrorMsg('Keranjang masih kosong. Pilih kue terlebih dahulu.');
+      return false;
+    }
+    if (totalItems > SECURITY_LIMITS.maxTotalItems) {
+      setErrorMsg(`Maksimal total pesanan adalah ${SECURITY_LIMITS.maxTotalItems} pcs per transaksi.`);
       return false;
     }
     if (!buyerName.trim()) {
       setErrorMsg('Mohon isi Nama Pembeli terlebih dahulu.');
       return false;
     }
-    if (!deliveryDate) {
-      setErrorMsg('Mohon pilih Tanggal Pengambilan / Pengiriman.');
+    if (!isValidBuyerName(buyerName, SECURITY_LIMITS.minNameLength, SECURITY_LIMITS.maxNameLength)) {
+      setErrorMsg(
+        `Nama pembeli harus ${SECURITY_LIMITS.minNameLength}–${SECURITY_LIMITS.maxNameLength} karakter dan hanya berisi huruf/angka wajar.`
+      );
+      return false;
+    }
+    if (!isValidDeliveryDate(deliveryDate, SECURITY_LIMITS.maxOrderDaysAhead)) {
+      setErrorMsg(
+        `Tanggal pengambilan/pengiriman harus antara hari ini hingga ${SECURITY_LIMITS.maxOrderDaysAhead} hari ke depan.`
+      );
       return false;
     }
     setErrorMsg('');
@@ -75,27 +117,36 @@ export default function CartDrawer({
 
   const handleWhatsAppCheckout = (e) => {
     e.preventDefault();
+    if (cooldownSeconds > 0) {
+      setErrorMsg(`Mohon tunggu ${cooldownSeconds} detik sebelum mengirim pesanan lagi.`);
+      return;
+    }
     if (!validateForm()) return;
 
-    const url = buildWhatsAppOrderUrl({
-      items: cartItems,
-      buyerName,
-      deliveryDate,
-      notes,
-      brandName: STORE_CONFIG.brandName,
-      whatsappNumber: STORE_CONFIG.whatsappNumber,
-    });
+    try {
+      const url = buildWhatsAppOrderUrl({
+        items: cartItems,
+        buyerName: sanitizeTextInput(buyerName, SECURITY_LIMITS.maxNameLength),
+        deliveryDate,
+        notes: sanitizeTextInput(notes, SECURITY_LIMITS.maxNotesLength),
+        brandName: STORE_CONFIG.brandName,
+        whatsappNumber: STORE_CONFIG.whatsappNumber,
+      });
 
-    window.open(url, '_blank', 'noopener,noreferrer');
+      setCooldownUntil(Date.now() + SECURITY_LIMITS.checkoutCooldownMs);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Gagal menyiapkan tautan WhatsApp.');
+    }
   };
 
   const handleCopyOrder = async () => {
     if (!validateForm()) return;
     const text = buildWhatsAppOrderText({
       items: cartItems,
-      buyerName,
+      buyerName: sanitizeTextInput(buyerName, SECURITY_LIMITS.maxNameLength),
       deliveryDate,
-      notes,
+      notes: sanitizeTextInput(notes, SECURITY_LIMITS.maxNotesLength),
       brandName: STORE_CONFIG.brandName,
     });
     try {
@@ -165,7 +216,7 @@ export default function CartDrawer({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#3E2723]/70">
-                    Daftar Kue
+                    Daftar Kue (Maks {SECURITY_LIMITS.maxTotalItems} pcs)
                   </span>
                   <button
                     type="button"
@@ -176,54 +227,60 @@ export default function CartDrawer({
                   </button>
                 </div>
 
-                {cartItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E6DDD0] bg-white p-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-[#3E2723] truncate">
-                        {item.name}
-                      </h3>
-                      <p className="text-xs text-[#3E2723]/70">
-                        {formatRupiah(item.price)} × {item.qty} ={' '}
-                        <span className="font-bold text-[#1B4332]">
-                          {formatRupiah(item.price * item.qty)}
-                        </span>
-                      </p>
-                    </div>
+                {cartItems.map((item) => {
+                  const canAddItem =
+                    item.qty < SECURITY_LIMITS.maxQtyPerItem &&
+                    totalItems < SECURITY_LIMITS.maxTotalItems;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#E6DDD0] bg-white p-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-sm font-semibold text-[#3E2723] truncate">
+                          {item.name}
+                        </h3>
+                        <p className="text-xs text-[#3E2723]/70">
+                          {formatRupiah(item.price)} × {item.qty} ={' '}
+                          <span className="font-bold text-[#1B4332]">
+                            {formatRupiah(item.price * item.qty)}
+                          </span>
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onDecrement(item.id)}
-                        aria-label={`Kurangi ${item.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6DDD0] bg-[#FAF6F0] text-[#3E2723] hover:bg-[#E9C46A]/30 cursor-pointer"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-xs font-bold text-[#1B4332] tabular-nums">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onAdd(item)}
-                        aria-label={`Tambah ${item.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B4332] text-white hover:bg-[#2D6A4F] cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemove(item.id)}
-                        aria-label={`Hapus ${item.name}`}
-                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-lg text-[#3E2723]/50 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onDecrement(item.id)}
+                          aria-label={`Kurangi ${item.name}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6DDD0] bg-[#FAF6F0] text-[#3E2723] hover:bg-[#E9C46A]/30 cursor-pointer"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="w-7 text-center text-xs font-bold text-[#1B4332] tabular-nums">
+                          {item.qty}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canAddItem}
+                          onClick={() => onAdd(item)}
+                          aria-label={`Tambah ${item.name}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B4332] text-white hover:bg-[#2D6A4F] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemove(item.id)}
+                          aria-label={`Hapus ${item.name}`}
+                          className="ml-1 flex h-7 w-7 items-center justify-center rounded-lg text-[#3E2723]/50 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Form Data Pembeli */}
@@ -240,6 +297,10 @@ export default function CartDrawer({
                   <input
                     id="buyer-name"
                     type="text"
+                    required
+                    minLength={SECURITY_LIMITS.minNameLength}
+                    maxLength={SECURITY_LIMITS.maxNameLength}
+                    autoComplete="name"
                     value={buyerName}
                     onChange={(e) => setBuyerName(e.target.value)}
                     placeholder="Contoh: Ibu Sari / Bapak Budi"
@@ -255,7 +316,9 @@ export default function CartDrawer({
                   <input
                     id="delivery-date"
                     type="date"
-                    min={getTodayDateInput()}
+                    required
+                    min={minDate}
+                    max={maxDate}
                     value={deliveryDate}
                     onChange={(e) => setDeliveryDate(e.target.value)}
                     className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF6F0]/70 px-3 py-2.5 text-sm text-[#3E2723] focus:border-[#1B4332] focus:bg-white focus:outline-none"
@@ -263,13 +326,19 @@ export default function CartDrawer({
                 </div>
 
                 <div>
-                  <label htmlFor="order-notes" className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#3E2723]">
-                    <FileText className="h-3.5 w-3.5 text-[#C9A227]" />
-                    Catatan Tambahan <span className="text-[#3E2723]/50 font-normal">(opsional)</span>
-                  </label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label htmlFor="order-notes" className="flex items-center gap-1.5 text-xs font-semibold text-[#3E2723]">
+                      <FileText className="h-3.5 w-3.5 text-[#C9A227]" />
+                      Catatan Tambahan <span className="text-[#3E2723]/50 font-normal">(opsional)</span>
+                    </label>
+                    <span className="text-[10px] text-[#3E2723]/55 tabular-nums">
+                      {notes.length}/{SECURITY_LIMITS.maxNotesLength}
+                    </span>
+                  </div>
                   <textarea
                     id="order-notes"
                     rows={2}
+                    maxLength={SECURITY_LIMITS.maxNotesLength}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Contoh: Diambil jam 07.00 pagi, mohon dikemas dus isi 20 pcs"
@@ -278,10 +347,17 @@ export default function CartDrawer({
                 </div>
 
                 {errorMsg && (
-                  <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700">
+                  <p role="alert" className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700">
                     {errorMsg}
                   </p>
                 )}
+
+                <div className="flex items-start gap-2 rounded-xl bg-[#FAF6F0] border border-[#E6DDD0] px-3 py-2 text-[11px] text-[#3E2723]/75">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#1B4332] mt-0.5" />
+                  <span>
+                    Pesanan langsung dikirim ke WhatsApp resmi <strong>{STORE_CONFIG.brandName}</strong> tanpa menyimpan data pribadi ke server.
+                  </span>
+                </div>
               </form>
             </>
           )}
@@ -303,10 +379,15 @@ export default function CartDrawer({
               <button
                 type="submit"
                 form="wa-checkout-form"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] px-4 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#2D6A4F] active:scale-[0.99] cursor-pointer"
+                disabled={cooldownSeconds > 0}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] px-4 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#2D6A4F] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
               >
                 <MessageCircle className="h-5 w-5 text-[#E9C46A]" />
-                <span>Pesan via WhatsApp</span>
+                <span>
+                  {cooldownSeconds > 0
+                    ? `Tunggu ${cooldownSeconds} detik...`
+                    : 'Pesan via WhatsApp'}
+                </span>
               </button>
 
               <button

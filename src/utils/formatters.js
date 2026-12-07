@@ -6,14 +6,38 @@ export function formatRupiah(amount) {
 }
 
 /**
+ * Sanitasi teks input agar bebas karakter kontrol, zero-width, tag HTML,
+ * maupun karakter format WhatsApp yang bisa memanipulasi tampilan pesan.
+ */
+export function sanitizeTextInput(value, maxLength = 200) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/[<>`*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Validasi nama pembeli (hanya huruf/angka/spasi dan tanda baca nama umum, wajib mengandung huruf)
+ */
+export function isValidBuyerName(name, minLen = 2, maxLen = 60) {
+  const raw = String(name ?? '').trim();
+  if (raw.length < minLen || raw.length > maxLen) return false;
+  if (/[<>`*_~{}[\]\\]/.test(raw)) return false;
+  if (!/[A-Za-zÀ-ÖØ-öø-ÿ]/.test(raw)) return false;
+  return /^[A-Za-zÀ-ÖØ-öø-ÿ0-9\s.,'/-]+$/.test(raw);
+}
+
+/**
  * Format tanggal YYYY-MM-DD menjadi format Indonesia yang mudah dibaca
  */
 export function formatTanggalIndonesia(dateStr) {
   if (!dateStr) return '-';
-  const parts = dateStr.split('-');
-  if (parts.length !== 3) return dateStr;
+  const parts = String(dateStr).split('-');
+  if (parts.length !== 3) return '-';
   const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  if (Number.isNaN(date.getTime())) return dateStr;
+  if (Number.isNaN(date.getTime())) return '-';
 
   return new Intl.DateTimeFormat('id-ID', {
     weekday: 'long',
@@ -35,13 +59,72 @@ export function getTodayDateInput() {
 }
 
 /**
- * Susun pesan WhatsApp terstruktur untuk pesanan Kue Nusantara
+ * Hitung batas maksimal tanggal pemesanan (misal 90 hari ke depan)
+ */
+export function getMaxDateInput(daysAhead = 90) {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  const y = target.getFullYear();
+  const m = String(target.getMonth() + 1).padStart(2, '0');
+  const d = String(target.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Validasi tanggal pengiriman/pengambilan berada dalam rentang [hari ini, +daysAhead]
+ */
+export function isValidDeliveryDate(dateStr, daysAhead = 90) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return false;
+  const minDate = getTodayDateInput();
+  const maxDate = getMaxDateInput(daysAhead);
+  return dateStr >= minDate && dateStr <= maxDate;
+}
+
+/**
+ * Sanitasi objek keranjang dari localStorage agar hanya berisi ID menu valid,
+ * jumlah bilangan bulat positif, serta mematuhi batas per item dan total keranjang.
+ */
+export function sanitizeCartQuantities(rawCart, menuList, limits) {
+  if (!rawCart || typeof rawCart !== 'object' || Array.isArray(rawCart)) {
+    return {};
+  }
+
+  const validIds = new Set(menuList.map((m) => m.id));
+  const maxPerItem = limits?.maxQtyPerItem ?? 200;
+  const maxTotal = limits?.maxTotalItems ?? 1000;
+
+  const cleaned = {};
+  let runningTotal = 0;
+
+  for (const [rawId, rawQty] of Object.entries(rawCart)) {
+    const id = Number(rawId);
+    if (!Number.isInteger(id) || !validIds.has(id)) continue;
+
+    const qty = Math.floor(Number(rawQty));
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+
+    const allowedForItem = Math.min(qty, maxPerItem, maxTotal - runningTotal);
+    if (allowedForItem <= 0) break;
+
+    cleaned[id] = allowedForItem;
+    runningTotal += allowedForItem;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Susun pesan WhatsApp terstruktur & tersanitasi untuk pesanan Kue Nusantara
  */
 export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, brandName }) {
+  const safeBrand = sanitizeTextInput(brandName, 50) || 'Kue Nusantara';
+  const safeBuyer = sanitizeTextInput(buyerName, 60);
+  const safeNotes = sanitizeTextInput(notes, 200);
+
   const lines = [
-    `Halo *${brandName}*, saya ingin memesan kue tradisional:`,
+    `Halo *${safeBrand}*, saya ingin memesan kue tradisional:`,
     '',
-    `*Nama Pembeli:* ${buyerName.trim()}`,
+    `*Nama Pembeli:* ${safeBuyer}`,
     `*Tanggal Ambil/Kirim:* ${formatTanggalIndonesia(deliveryDate)}`,
     '',
     '*Rincian Pesanan:*',
@@ -51,11 +134,13 @@ export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, 
   let totalPrice = 0;
 
   items.forEach((item, idx) => {
-    const subtotal = item.price * item.qty;
-    totalQty += item.qty;
+    const qty = Math.max(1, Math.floor(Number(item.qty) || 0));
+    const price = Math.max(0, Number(item.price) || 0);
+    const subtotal = price * qty;
+    totalQty += qty;
     totalPrice += subtotal;
     lines.push(
-      `${idx + 1}. ${item.name} (${item.qty} pcs × ${formatRupiah(item.price)}) = *${formatRupiah(subtotal)}*`
+      `${idx + 1}. ${item.name} (${qty} pcs × ${formatRupiah(price)}) = *${formatRupiah(subtotal)}*`
     );
   });
 
@@ -63,9 +148,9 @@ export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, 
   lines.push(`*Total Item:* ${totalQty} pcs`);
   lines.push(`*Total Pembayaran:* ${formatRupiah(totalPrice)}`);
 
-  if (notes && notes.trim()) {
+  if (safeNotes) {
     lines.push('');
-    lines.push(`*Catatan Tambahan:* ${notes.trim()}`);
+    lines.push(`*Catatan Tambahan:* ${safeNotes}`);
   }
 
   lines.push('');
@@ -74,9 +159,16 @@ export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, 
 }
 
 export function buildWhatsAppOrderUrl(params) {
-  const text = buildWhatsAppOrderText(params);
   const phone = String(params.whatsappNumber || '').replace(/\D/g, '');
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  if (!/^62\d{8,13}$/.test(phone)) {
+    throw new Error('Konfigurasi nomor WhatsApp toko tidak valid.');
+  }
+  const text = buildWhatsAppOrderText(params);
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  if (!url.startsWith('https://wa.me/')) {
+    throw new Error('URL tujuan tidak valid.');
+  }
+  return url;
 }
 
 /**

@@ -7,7 +7,7 @@
  * 3. Masukkan ke folder `public/images/` — tampilan akan otomatis memuat foto asli.
  */
 
-export const MENU_KUE = [
+const RAW_MENU_KUE = [
   // === Kategori Rp 2.500 / pcs (3 item) ===
   { id: 1, name: 'Ketimus', price: 2500, image: '/images/ketimus.jpg', style: 'daun' },
   { id: 2, name: 'Putu Ayu', price: 2500, image: '/images/putu-ayu.jpg', style: 'kukus' },
@@ -76,3 +76,5 @@ export const MENU_KUE = [
   // === Kategori Rp 6.500 / pcs (1 item) ===
   { id: 54, name: 'Makaroni Sekutel', price: 6500, image: '/images/makaroni-sekutel.jpg', style: 'gurih' },
 ];
+
+export const MENU_KUE = Object.freeze(RAW_MENU_KUE.map((item) => Object.freeze(item)));

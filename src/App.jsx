@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, X, ShoppingBag, Sparkles, Camera } from 'lucide-react';
-import { STORE_CONFIG, PRICE_CATEGORIES } from './config/storeConfig';
+import { Search, X, ShoppingBag, Sparkles, Camera, ShieldCheck } from 'lucide-react';
+import { STORE_CONFIG, PRICE_CATEGORIES, SECURITY_LIMITS } from './config/storeConfig';
 import { MENU_KUE } from './data/menuKue';
-import { formatRupiah } from './utils/formatters';
+import { formatRupiah, sanitizeCartQuantities } from './utils/formatters';
 import { BrandWordmark, KawungBorderLine, KawungMotifMark } from './components/KawungOrnament';
 import ProductCard from './components/ProductCard';
 import CartBar from './components/CartBar';
@@ -17,19 +17,24 @@ export default function App() {
   const [selectedPrice, setSelectedPrice] = useState('all');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isPhotoManagerOpen, setIsPhotoManagerOpen] = useState(false);
+  const [limitNotice, setLimitNotice] = useState('');
 
-  // State keranjang belanja: { [id]: qty }
+  const canUseLocalPhotoManager = SECURITY_LIMITS.allowLocalPhotoPreview;
+
+  // State keranjang belanja tersanitasi: { [id]: qty }
   const [cartQuantities, setCartQuantities] = useState(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
+      if (!saved) return {};
+      return sanitizeCartQuantities(JSON.parse(saved), MENU_KUE, SECURITY_LIMITS);
     } catch {
       return {};
     }
   });
 
-  // State foto preview lokal: { [id]: dataUrl }
+  // Foto preview lokal hanya aktif di mode development lokal, nonaktif untuk publik produksi
   const [customPhotos, setCustomPhotos] = useState(() => {
+    if (!canUseLocalPhotoManager) return {};
     try {
       const saved = localStorage.getItem(PHOTO_STORAGE_KEY);
       return saved ? JSON.parse(saved) : {};
@@ -40,11 +45,18 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartQuantities));
+      const safeCart = sanitizeCartQuantities(cartQuantities, MENU_KUE, SECURITY_LIMITS);
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(safeCart));
     } catch {
       // Abaikan jika storage tidak tersedia
     }
   }, [cartQuantities]);
+
+  useEffect(() => {
+    if (!limitNotice) return;
+    const t = setTimeout(() => setLimitNotice(''), 3000);
+    return () => clearTimeout(t);
+  }, [limitNotice]);
 
   // Hitung jumlah menu per kategori harga untuk tampilan pill
   const categoryCounts = useMemo(() => {
@@ -65,7 +77,7 @@ export default function App() {
     });
   }, [searchQuery, selectedPrice]);
 
-  // Item keranjang beserta detail & ringkasan total
+  // Item keranjang beserta detail & ringkasan total (harga selalu diambil dari MENU_KUE)
   const cartItems = useMemo(() => {
     return MENU_KUE.filter((item) => (cartQuantities[item.id] || 0) > 0).map((item) => ({
       ...item,
@@ -84,12 +96,26 @@ export default function App() {
     );
   }, [cartItems]);
 
-  // Handler keranjang
+  // Handler keranjang dengan batasan jumlah per item & total keranjang
   const handleAddItem = (item) => {
-    setCartQuantities((prev) => ({
-      ...prev,
-      [item.id]: (prev[item.id] || 0) + 1,
-    }));
+    setCartQuantities((prev) => {
+      const currentQty = prev[item.id] || 0;
+      const currentTotal = Object.values(prev).reduce((sum, n) => sum + n, 0);
+
+      if (currentQty >= SECURITY_LIMITS.maxQtyPerItem) {
+        setLimitNotice(`Maksimal ${SECURITY_LIMITS.maxQtyPerItem} pcs per jenis kue.`);
+        return prev;
+      }
+      if (currentTotal >= SECURITY_LIMITS.maxTotalItems) {
+        setLimitNotice(`Maksimal total ${SECURITY_LIMITS.maxTotalItems} pcs dalam satu pesanan.`);
+        return prev;
+      }
+
+      return {
+        ...prev,
+        [item.id]: currentQty + 1,
+      };
+    });
   };
 
   const handleDecrementItem = (id) => {
@@ -116,8 +142,9 @@ export default function App() {
     setCartQuantities({});
   };
 
-  // Handler Kelola Foto (Preview Lokal)
+  // Handler Kelola Foto (hanya tersedia di development lokal)
   const persistPhotos = (nextPhotos) => {
+    if (!canUseLocalPhotoManager) return false;
     try {
       localStorage.setItem(PHOTO_STORAGE_KEY, JSON.stringify(nextPhotos));
       setCustomPhotos(nextPhotos);
@@ -201,6 +228,7 @@ export default function App() {
                 <input
                   id="quick-search"
                   type="text"
+                  maxLength={SECURITY_LIMITS.maxSearchLength}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari nama kue... (misal: Lemper, Putu Ayu, Risol)"
@@ -258,6 +286,13 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        {/* Notifikasi batas maksimal pemesanan */}
+        {limitNotice && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-40 rounded-xl bg-[#3E2723] px-4 py-2 text-xs font-semibold text-[#E9C46A] shadow-lg">
+            {limitNotice}
+          </div>
+        )}
 
         {/* Grid Katalog Produk */}
         <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -317,22 +352,29 @@ export default function App() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-              {filteredMenu.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  item={item}
-                  qty={cartQuantities[item.id] || 0}
-                  customPhoto={customPhotos[item.id]}
-                  onAdd={handleAddItem}
-                  onDecrement={handleDecrementItem}
-                />
-              ))}
+              {filteredMenu.map((item) => {
+                const qty = cartQuantities[item.id] || 0;
+                const canAddMore =
+                  qty < SECURITY_LIMITS.maxQtyPerItem &&
+                  totalItems < SECURITY_LIMITS.maxTotalItems;
+                return (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    qty={qty}
+                    customPhoto={canUseLocalPhotoManager ? customPhotos[item.id] : undefined}
+                    canAddMore={canAddMore}
+                    onAdd={handleAddItem}
+                    onDecrement={handleDecrementItem}
+                  />
+                );
+              })}
             </div>
           )}
         </section>
       </main>
 
-      {/* Footer dengan Ornamen Kawung Halus & Tombol Kelola Foto (Preview Lokal) */}
+      {/* Footer dengan Ornamen Kawung Halus */}
       <footer className={`mt-8 border-t border-[#E6DDD0] bg-kawung-dark text-[#FAF6F0] ${totalItems > 0 ? 'pb-24 sm:pb-20' : ''}`}>
         <KawungBorderLine variant="dark" className="pt-4 px-4" />
 
@@ -345,19 +387,26 @@ export default function App() {
           </div>
 
           <div className="flex flex-col items-center sm:items-end gap-2.5">
-            <button
-              type="button"
-              onClick={() => setIsPhotoManagerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/35 bg-white/10 px-3 py-1.5 text-xs font-medium text-[#E9C46A] transition-colors hover:bg-white/20 cursor-pointer"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              <span>Kelola Foto (Preview Lokal)</span>
-              {Object.keys(customPhotos).length > 0 && (
-                <span className="rounded-full bg-[#E9C46A] px-1.5 py-0.2 text-[10px] font-bold text-[#3E2723]">
-                  {Object.keys(customPhotos).length}
-                </span>
-              )}
-            </button>
+            {canUseLocalPhotoManager ? (
+              <button
+                type="button"
+                onClick={() => setIsPhotoManagerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/35 bg-white/10 px-3 py-1.5 text-xs font-medium text-[#E9C46A] transition-colors hover:bg-white/20 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Kelola Foto (Preview Lokal - Dev)</span>
+                {Object.keys(customPhotos).length > 0 && (
+                  <span className="rounded-full bg-[#E9C46A] px-1.5 py-0.2 text-[10px] font-bold text-[#3E2723]">
+                    {Object.keys(customPhotos).length}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/30 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-[#E9C46A]/90">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Katalog Resmi • Pemesanan via WhatsApp</span>
+              </div>
+            )}
 
             <p className="text-[11px] text-[#FAF6F0]/60">
               &copy; {new Date().getFullYear()} {STORE_CONFIG.brandName}. All rights reserved.
@@ -386,16 +435,18 @@ export default function App() {
         onClearCart={handleClearCart}
       />
 
-      {/* Modal Tersembunyi Kelola Foto (Preview Lokal) */}
-      <PhotoManagerModal
-        isOpen={isPhotoManagerOpen}
-        onClose={() => setIsPhotoManagerOpen(false)}
-        menuList={MENU_KUE}
-        customPhotos={customPhotos}
-        onSavePhoto={handleSavePhoto}
-        onRemovePhoto={handleRemovePhoto}
-        onResetAllPhotos={handleResetAllPhotos}
-      />
+      {/* Modal Kelola Foto hanya aktif di development lokal */}
+      {canUseLocalPhotoManager && (
+        <PhotoManagerModal
+          isOpen={isPhotoManagerOpen}
+          onClose={() => setIsPhotoManagerOpen(false)}
+          menuList={MENU_KUE}
+          customPhotos={customPhotos}
+          onSavePhoto={handleSavePhoto}
+          onRemovePhoto={handleRemovePhoto}
+          onResetAllPhotos={handleResetAllPhotos}
+        />
+      )}
     </div>
   );
 }

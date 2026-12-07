@@ -3,7 +3,14 @@ import { Plus, Minus } from 'lucide-react';
 import KueImage from './KueImage';
 import { formatRupiah } from '../utils/formatters';
 
-export default function ProductCard({ item, qty, customPhoto, onAdd, onDecrement }) {
+export default function ProductCard({
+  item,
+  qty,
+  customPhoto,
+  canAddMore = true,
+  onAdd,
+  onDecrement,
+}) {
   const isSelected = qty > 0;
 
   return (
@@ -52,9 +59,10 @@ export default function ProductCard({ item, qty, customPhoto, onAdd, onDecrement
           {!isSelected ? (
             <button
               type="button"
+              disabled={!canAddMore}
               onClick={() => onAdd(item)}
               aria-label={`Tambah ${item.name} ke keranjang`}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#2D6A4F] active:scale-[0.98] cursor-pointer"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#2D6A4F] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               <Plus className="h-4 w-4 text-[#E9C46A]" strokeWidth={2.5} />
               <span>Tambah</span>
@@ -76,9 +84,11 @@ export default function ProductCard({ item, qty, customPhoto, onAdd, onDecrement
 
               <button
                 type="button"
+                disabled={!canAddMore}
                 onClick={() => onAdd(item)}
+                title={canAddMore ? `Tambah lagi ${item.name}` : 'Batas maksimal pesanan tercapai'}
                 aria-label={`Tambah lagi ${item.name}`}
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-[#1B4332] text-white transition-colors hover:bg-[#2D6A4F] active:scale-95 cursor-pointer"
+                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-[#1B4332] text-white transition-colors hover:bg-[#2D6A4F] active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
               >
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
               </button>
