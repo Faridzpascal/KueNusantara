@@ -1,3 +1,5 @@
+import { PAYMENT_METHODS } from '../config/storeConfig.js';
+
 /**
  * Format angka ke mata uang Rupiah (contoh: 3000 -> "Rp 3.000")
  */
@@ -116,10 +118,19 @@ export function sanitizeCartQuantities(rawCart, menuList, limits) {
 /**
  * Susun pesan WhatsApp terstruktur & tersanitasi untuk pesanan Kue Nusantara
  */
-export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, brandName }) {
+export function buildWhatsAppOrderText({
+  items,
+  buyerName,
+  deliveryDate,
+  notes,
+  brandName,
+  paymentMethodId,
+}) {
   const safeBrand = sanitizeTextInput(brandName, 50) || 'Kue Nusantara';
   const safeBuyer = sanitizeTextInput(buyerName, 60);
   const safeNotes = sanitizeTextInput(notes, 200);
+  const payment =
+    PAYMENT_METHODS.find((m) => m.id === paymentMethodId) || PAYMENT_METHODS[0];
 
   const lines = [
     `Halo *${safeBrand}*, saya ingin memesan kue tradisional:`,
@@ -148,13 +159,19 @@ export function buildWhatsAppOrderText({ items, buyerName, deliveryDate, notes, 
   lines.push(`*Total Item:* ${totalQty} pcs`);
   lines.push(`*Total Pembayaran:* ${formatRupiah(totalPrice)}`);
 
+  if (payment) {
+    lines.push('');
+    lines.push(`*Metode Pembayaran:* ${payment.label}`);
+    lines.push(`*Tujuan Transfer:* ${payment.accountNumber} (a.n. ${payment.accountName})`);
+  }
+
   if (safeNotes) {
     lines.push('');
     lines.push(`*Catatan Tambahan:* ${safeNotes}`);
   }
 
   lines.push('');
-  lines.push('Terima kasih!');
+  lines.push('Mohon konfirmasi pesanan, bukti transfer akan saya kirimkan. Terima kasih!');
   return lines.join('\n');
 }
 

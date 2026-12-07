@@ -22,6 +22,23 @@ export const PRICE_CATEGORIES = Object.freeze([
   Object.freeze({ label: 'Rp 6.500', value: 6500 }),
 ]);
 
+export const PAYMENT_METHODS = Object.freeze([
+  Object.freeze({
+    id: 'bca',
+    label: 'Transfer Bank BCA',
+    shortLabel: 'BCA',
+    accountNumber: '5875697444',
+    accountName: 'FARIDZ ARYA PASCAL',
+  }),
+  Object.freeze({
+    id: 'dana',
+    label: 'DANA',
+    shortLabel: 'DANA',
+    accountNumber: '087885728112',
+    accountName: 'FARIDZ ARYA PASCAL',
+  }),
+]);
+
 /**
  * Batasan keamanan & anti-penyalahgunaan untuk tampilan publik:
  * - Publik hanya dapat melihat katalog dan memesan via WhatsApp.
