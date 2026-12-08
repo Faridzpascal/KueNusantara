@@ -9,6 +9,10 @@ export const STORE_CONFIG = Object.freeze({
   whatsappNumber: '6287885728112',
   currency: 'Rp',
   footerNote: 'Dibuat dengan resep tradisional pilihan, segar setiap pagi.',
+  warungName: 'Warung Pecel Bude Parmin',
+  warungAddress:
+    'C4 No 3, Jl. Lumba-Lumba Raya, Kuta Baru, Kec. Ps. Kemis, Kabupaten Tangerang, Banten 15560',
+  gofoodAvailable: true,
 });
 
 export const PRICE_CATEGORIES = Object.freeze([

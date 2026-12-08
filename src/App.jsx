@@ -1,5 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, X, ShoppingBag, Sparkles, Camera, ShieldCheck } from 'lucide-react';
+import {
+  Search,
+  X,
+  ShoppingBag,
+  Sparkles,
+  Camera,
+  ShieldCheck,
+  MapPin,
+  Store,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { STORE_CONFIG, PRICE_CATEGORIES, SECURITY_LIMITS } from './config/storeConfig';
 import { MENU_KUE } from './data/menuKue';
 import {
@@ -389,42 +399,81 @@ export default function App() {
         </section>
       </main>
 
-      {/* Footer dengan Ornamen Kawung Halus */}
+      {/* Footer dengan Ornamen Kawung Halus, Alamat Warung & Info GoFood */}
       <footer className={`mt-8 border-t border-[#E6DDD0] bg-kawung-dark text-[#FAF6F0] ${totalItems > 0 ? 'pb-24 sm:pb-20' : ''}`}>
         <KawungBorderLine variant="dark" className="pt-4 px-4" />
 
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-5 text-center sm:text-left">
-          <div className="flex flex-col items-center sm:items-start gap-2">
-            <BrandWordmark dark />
-            <p className="text-xs text-[#FAF6F0]/75 max-w-md">
-              {STORE_CONFIG.footerNote}
-            </p>
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-6">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-5 text-center sm:text-left">
+            <div className="flex flex-col items-center sm:items-start gap-2">
+              <BrandWordmark dark />
+              <p className="text-xs text-[#FAF6F0]/75 max-w-md">
+                {STORE_CONFIG.footerNote}
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center sm:items-end gap-2.5">
+              {canUseLocalPhotoManager ? (
+                <button
+                  type="button"
+                  onClick={() => setIsPhotoManagerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/35 bg-white/10 px-3 py-1.5 text-xs font-medium text-[#E9C46A] transition-colors hover:bg-white/20 cursor-pointer"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Kelola Foto (Preview Lokal - Dev)</span>
+                  {Object.keys(customPhotos).length > 0 && (
+                    <span className="rounded-full bg-[#E9C46A] px-1.5 py-0.2 text-[10px] font-bold text-[#3E2723]">
+                      {Object.keys(customPhotos).length}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/30 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-[#E9C46A]/90">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Katalog Resmi • Pemesanan via WhatsApp</span>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col items-center sm:items-end gap-2.5">
-            {canUseLocalPhotoManager ? (
-              <button
-                type="button"
-                onClick={() => setIsPhotoManagerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/35 bg-white/10 px-3 py-1.5 text-xs font-medium text-[#E9C46A] transition-colors hover:bg-white/20 cursor-pointer"
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Kelola Foto (Preview Lokal - Dev)</span>
-                {Object.keys(customPhotos).length > 0 && (
-                  <span className="rounded-full bg-[#E9C46A] px-1.5 py-0.2 text-[10px] font-bold text-[#3E2723]">
-                    {Object.keys(customPhotos).length}
+          {/* Kartu Informasi Lokasi Warung & Ketersediaan GoFood di Bagian Paling Bawah */}
+          <div className="rounded-2xl border border-[#E9C46A]/30 bg-white/10 p-4 sm:p-5 backdrop-blur-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5 text-left">
+                <div className="inline-flex items-center gap-2 text-sm font-bold text-[#E9C46A]">
+                  <Store className="h-4 w-4 shrink-0" />
+                  <span>{STORE_CONFIG.warungName}</span>
+                </div>
+                <p className="flex items-start gap-2 text-xs sm:text-sm text-[#FAF6F0]/90 leading-relaxed">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#E9C46A] mt-0.5" />
+                  <span>
+                    <strong className="font-semibold text-white">Alamat:</strong>{' '}
+                    {STORE_CONFIG.warungAddress}
                   </span>
-                )}
-              </button>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9C46A]/30 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-[#E9C46A]/90">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Katalog Resmi • Pemesanan via WhatsApp</span>
+                </p>
               </div>
-            )}
 
-            <p className="text-[11px] text-[#FAF6F0]/60">
-              &copy; {new Date().getFullYear()} {STORE_CONFIG.brandName}. All rights reserved.
+              {STORE_CONFIG.gofoodAvailable && (
+                <div className="inline-flex shrink-0 items-center gap-2.5 self-start md:self-center rounded-xl border border-[#E9C46A]/45 bg-[#FAF6F0] px-3.5 py-2.5 text-[#3E2723] shadow-sm">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#00AA13] text-white">
+                    <UtensilsCrossed className="h-4 w-4" />
+                  </span>
+                  <div className="text-left leading-tight">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#3E2723]/65">
+                      Layanan Antar
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-[#1B4332]">
+                      Bisa dipesan lewat GoFood
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E9C46A]/20 pt-4 text-center">
+            <p className="text-[11px] text-[#FAF6F0]/65">
+              &copy; {new Date().getFullYear()} {STORE_CONFIG.brandName} — {STORE_CONFIG.warungName}. All rights reserved.
             </p>
           </div>
         </div>
